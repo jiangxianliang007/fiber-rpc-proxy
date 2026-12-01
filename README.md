@@ -2,6 +2,8 @@
 
 NGINX + Lua filters restricted Fiber RPC methods and authenticates upstream requests using a server-side Biscuit token. Clients do not need the upstream token. This is a shared public RPC proxy, not a tenant-authenticated LSP gateway.
 
+For routing to multiple Fiber nodes with a client bearer token and a JSON-RPC method allowlist, see the [multi-node gateway](multi-node-whitelist/README.md). Its Compose project and environment configuration live in that directory.
+
 ## Configuration
 
 1. Enable `rpc.biscuit_public_key` on Fiber. Keep the backend RPC private and reachable only from trusted hosts.
