@@ -5,6 +5,7 @@ services:
     restart: always
     environment:
       FIBER_RPC_TOKEN: ${FIBER_RPC_TOKEN:?Set a backend Biscuit token}
+      FIBER_RPC_DISABLED_METHODS: ${FIBER_RPC_DISABLED_METHODS:?Set blocked RPC methods in .env}
     ports:
       - "${FIBER_RPC_PORT:?Set the host RPC port}:80"
     volumes:

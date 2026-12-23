@@ -4,6 +4,8 @@ NGINX + Lua filters restricted Fiber RPC methods and authenticates upstream requ
 
 For routing to multiple Fiber nodes with a client bearer token and a JSON-RPC method allowlist, see the [multi-node gateway](multi-node-whitelist/README.md). Its Compose project and environment configuration live in that directory.
 
+Both Dockerfiles pin NGINX 1.30.9. For a version upgrade, update both image tags, rebuild and recreate each deployed service.
+
 ## Configuration
 
 1. Enable `rpc.biscuit_public_key` on Fiber. Keep the backend RPC private and reachable only from trusted hosts.
@@ -28,6 +30,7 @@ Edit `.env` to set the published host port and raw Biscuit token (without the Be
 ```dotenv
 FIBER_RPC_PORT=8117
 FIBER_RPC_TOKEN=your_biscuit_token
+FIBER_RPC_DISABLED_METHODS=open_channel,accept_channel,shutdown_channel,update_channel,commitment_signed,add_tlc,remove_tlc,submit_commitment_transaction,cancel_invoice,send_payment,connect_peer,disconnect_peer
 ```
 
 The container listens on port 80 internally; only the host port is configurable. Then run:
@@ -42,28 +45,17 @@ Missing or malformed token configuration prevents NGINX startup. Fiber validates
 
 ## Restricted methods
 
-The existing denylist remains in effect for single and batch requests:
+For an existing installation, copy the `FIBER_RPC_DISABLED_METHODS` line from `.env.example` into your local `.env` before upgrading. The example preserves all 12 original restrictions.
 
-```
-open_channel
-accept_channel
-shutdown_channel
-update_channel
-commitment_signed
-add_tlc
-remove_tlc
-submit_commitment_transaction
-cancel_invoice
-send_payment
-connect_peer
-disconnect_peer
-```
+Edit the comma-separated list to add or remove methods. Names are case-sensitive. Surrounding spaces and duplicates are harmless. Missing values, empty entries and characters outside letters, digits, underscores, dots and hyphens prevent startup. Run `docker compose up -d --force-recreate` after editing. A match blocks the entire request, including any other calls in a batch.
 
 The denylist is not a complete authorization policy; the upstream token must enforce least privilege, including for newly introduced RPC methods.
 
 ## Verify
 
-Replace `8117` with your configured host port. To refresh the upstream `latest` image, run `docker compose build --pull` followed by `docker compose up -d`.
+After building, run `sh tests/smoke.sh` from the repository root to test filtering with a local mock backend.
+
+For a live check, replace `8117` with your configured host port.
 
 ```sh
 curl -sS http://127.0.0.1:8117/ -H 'Content-Type: application/json' \
