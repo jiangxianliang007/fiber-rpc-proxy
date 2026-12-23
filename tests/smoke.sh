@@ -13,7 +13,9 @@ grep -Fq '$remote_addr' /etc/nginx/nginx.conf
 sed -i 's|/var/log/nginx/access.log|/tmp/access.log|' /etc/nginx/nginx.conf
 # Use a loopback backend that checks the injected credential.
 sed -i '/^http {/a\
-    server { access_log off; listen 127.0.0.1:18117; location / { if ($http_authorization != "Bearer test") { return 401; } return 204; } }
+    server { access_log off; listen 127.0.0.1:18117; \
+      location = /large { default_type application/json; content_by_lua_block { ngx.print(require("cjson").encode({result=string.rep("a", 4194304)})) } } \
+      location / { if ($http_authorization != "Bearer test") { return 401; } return 204; } }
 ' /etc/nginx/nginx.conf
 
 check() {
@@ -27,6 +29,15 @@ check() {
 
 nginx
 [ "$(curl --noproxy '*' -fsS http://127.0.0.1/health)" = ok ]
+# A response larger than the proxy buffers must survive both encodings.
+curl -fsS -d '{"method":"list_channels"}' http://127.0.0.1/large -o /tmp/plain
+[ "$(wc -c < /tmp/plain)" -gt 4194304 ]
+curl -fsS -H 'Accept-Encoding: gzip' -D /tmp/headers -d '{"method":"list_channels"}' \
+    http://127.0.0.1/large -o /tmp/body.gz
+grep -iq '^Content-Encoding: gzip' /tmp/headers
+grep -iq '^Vary: Accept-Encoding' /tmp/headers
+gzip -dc /tmp/body.gz | cmp - /tmp/plain
+
 check 204 '{"method":"node_info","params":["private-marker"]}'
 check 204 '[{"method":"node_info"},{"method":"graph_nodes"}]'
 for method in $(echo "$FIBER_RPC_DISABLED_METHODS" | tr , ' '); do
