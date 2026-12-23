@@ -1,6 +1,6 @@
-FROM fabiocicerchia/nginx-lua:latest
+FROM fabiocicerchia/nginx-lua:1.30.9-alpine3.25.0
 
-RUN apk add --no-cache --virtual .build-deps gcc musl-dev luajit-dev \
-    && luarocks --lua-version=5.1 install lua-cjson LUA_INCDIR=/usr/include/luajit-2.1 \
-    && apk del .build-deps \
-    && luajit -e 'require("cjson")'
+RUN --mount=type=secret,id=ca_bundle,target=/etc/ssl/certs/ca-certificates.crt \
+    apk add --no-cache lua5.1-cjson \
+    && ln -s /usr/lib/lua/5.1/cjson.so /usr/local/lib/lua/5.1/cjson.so \
+    && luajit -e 'assert(require("cjson.safe"))'
