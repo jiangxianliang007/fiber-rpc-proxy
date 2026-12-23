@@ -1,5 +1,6 @@
 worker_processes  2;
 env FIBER_RPC_TOKEN;
+env FIBER_RPC_LOG_PARAMS;
 env FIBER_RPC_DISABLED_METHODS;
 
 error_log  /var/log/nginx/error.log warn;
@@ -16,8 +17,8 @@ http {
     default_type  application/octet-stream;
 
 
-    # Keep request bodies, query parameters and credentials out of access logs.
-    log_format json_log escape=json '{"time":"$time_iso8601","remote_addr":"$remote_addr","method":"$request_method","uri":"$uri","rpc_method":"$rpc_method","rpc_count":"$rpc_count","blocked_method":"$blocked_method","status":$status,"req_time":"$request_time","ups_status":"$upstream_status","ups_time":"$upstream_response_time"}';
+    # Request bodies are opt-in. Never log query strings or authorization headers.
+    log_format json_log escape=json '{"time":"$time_iso8601","remote_addr":"$remote_addr","method":"$request_method","uri":"$uri","rpc_method":"$rpc_method","rpc_count":"$rpc_count","blocked_method":"$blocked_method","req_body":"$rpc_body","status":$status,"req_time":"$request_time","ups_status":"$upstream_status","ups_time":"$upstream_response_time"}';
 
     access_log  /var/log/nginx/access.log  json_log;
 
@@ -64,6 +65,7 @@ http {
     }
 
     location / {
+      set $rpc_body "-";
       set $rpc_method "-";
       set $rpc_count 0;
       set $blocked_method "-";
@@ -90,8 +92,12 @@ http {
         if #requests == 0 then
           return ngx.exit(ngx.HTTP_BAD_REQUEST)
         end
+        -- Preserve original JSON, including empty arrays and large integers.
+        if os.getenv("FIBER_RPC_LOG_PARAMS") == "true" then
+          ngx.var.rpc_body = body
+        end
         local disabled = require "fiber_disabled_methods"
-        -- Bound log size independently of the batch size. Check every call.
+        -- Bound the method summary independently of the batch size. Check every call.
         local function log_name(name)
           if #name > 64 or not name:match("^[%w_.%-]+$") then return "?" end
           return name
