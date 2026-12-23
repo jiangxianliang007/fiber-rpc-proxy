@@ -10,9 +10,10 @@ docker compose --env-file .env.example run --rm -T --no-deps --entrypoint sh \
 grep -Fq 'server 127.0.0.1:18117;' /etc/nginx/nginx.conf
 grep -Fq '$remote_addr' /etc/nginx/nginx.conf
 
+sed -i 's|/var/log/nginx/access.log|/tmp/access.log|' /etc/nginx/nginx.conf
 # Use a loopback backend that checks the injected credential.
 sed -i '/^http {/a\
-    server { listen 127.0.0.1:18117; location / { if ($http_authorization != "Bearer test") { return 401; } return 204; } }
+    server { access_log off; listen 127.0.0.1:18117; location / { if ($http_authorization != "Bearer test") { return 401; } return 204; } }
 ' /etc/nginx/nginx.conf
 
 check() {
@@ -25,17 +26,32 @@ check() {
 }
 
 nginx
+[ "$(curl --noproxy '*' -fsS http://127.0.0.1/health)" = ok ]
+check 204 '{"method":"node_info","params":["private-marker"]}'
+check 204 '[{"method":"node_info"},{"method":"graph_nodes"}]'
 for method in $(echo "$FIBER_RPC_DISABLED_METHODS" | tr , ' '); do
     check 403 "{\"method\":\"$method\"}"
 done
 check 204 '{"method":"node_info"}'
 check 204 '[{"method":"node_info"}]'
 check 403 '[{"method":"node_info"},{"method":"send_payment"}]'
+batch='['
+for i in 1 2 3 4 5 6 7 8 9 10; do
+    batch="$batch"'{"method":"node_info"},'
+done
+check 403 "$batch"'{"method":"send_payment"}]'
 for invalid in bad '{}' '[]' '{"method":false}' '[null]'; do
     check 400 "$invalid"
 done
 nginx -s stop
 sleep 1
+grep -Fq '"rpc_method":"node_info"' /tmp/access.log
+grep -Fq '"rpc_method":"node_info,graph_nodes","rpc_count":"2"' /tmp/access.log
+grep -Fq '"rpc_count":"11","blocked_method":"send_payment"' /tmp/access.log
+if grep -Eq 'private-marker|/health|Bearer ' /tmp/access.log; then
+    echo "Unexpected sensitive data or health check in access log" >&2
+    exit 1
+fi
 export FIBER_RPC_DISABLED_METHODS=' node_info , node_info '
 nginx
 check 403 '{"method":"node_info"}'

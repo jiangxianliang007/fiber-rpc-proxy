@@ -58,6 +58,12 @@ Edit the comma-separated list to add or remove methods. Names are case-sensitive
 
 The denylist is not a complete authorization policy; the upstream token must enforce least privilege, including for newly introduced RPC methods.
 
+## Health and access logs
+
+Compose checks `http://127.0.0.1/health` inside the container every 30 seconds. This loopback-only endpoint checks NGINX liveness without contacting Fiber or writing an access log. Use `docker compose ps` to check health and `node_info` to verify the backend separately.
+
+Run `docker compose logs -f fiber-rpc-proxy` to see timestamped JSON logs. `method` is the HTTP verb. `rpc_method` lists up to the first 10 inspected methods, `rpc_count` shows the total number of calls, and `blocked_method` identifies the first denied method even beyond the first 10. A dash indicates an unavailable value. Names longer than 64 bytes or containing characters outside letters, digits, underscores, dots and hyphens appear as `?`. RPC parameters, query strings and authorization headers are omitted.
+
 ## Verify
 
 After building, run `sh tests/smoke.sh` from the repository root to test filtering with a local mock backend.
