@@ -50,7 +50,7 @@ http {
     }
 
     upstream fiber_rpc {
-           server 192.168.1.100:8117;
+        server ${FIBER_RPC_UPSTREAM};
     }
 
     server {

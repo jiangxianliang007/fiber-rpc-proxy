@@ -1,13 +1,19 @@
 #!/bin/sh
 # Run from the repository root after docker compose build.
 set -eu
-docker run --rm -i --entrypoint sh --env-file .env.example -e FIBER_RPC_TOKEN=test \
-    -v "$PWD/nginx.conf:/tmp/proxy.conf:ro" fiber-rpc-proxy:local -eu <<'SH'
+export FIBER_RPC_UPSTREAM=127.0.0.1:18117 FIBER_RPC_TOKEN=test
+export FIBER_RPC_PORT=8117
+export FIBER_RPC_DISABLED_METHODS=$(sed -n 's/^FIBER_RPC_DISABLED_METHODS=//p' .env.example)
+docker compose --env-file .env.example run --rm -T --no-deps --entrypoint sh \
+    -e remote_addr=unexpected fiber-rpc-proxy -eu <<'SH'
+/docker-entrypoint.sh nginx -t
+grep -Fq 'server 127.0.0.1:18117;' /etc/nginx/nginx.conf
+grep -Fq '$remote_addr' /etc/nginx/nginx.conf
+
 # Use a loopback backend that checks the injected credential.
-sed 's/192.168.1.100:8117/127.0.0.1:8117/
-  /^http {/a\
-    server { listen 127.0.0.1:8117; location / { if ($http_authorization != "Bearer test") { return 401; } return 204; } }
-' /tmp/proxy.conf >/etc/nginx/nginx.conf
+sed -i '/^http {/a\
+    server { listen 127.0.0.1:18117; location / { if ($http_authorization != "Bearer test") { return 401; } return 204; } }
+' /etc/nginx/nginx.conf
 
 check() {
     status=$(curl -sS -o /dev/null -w '%{http_code}' -H 'Authorization: Bearer client' \

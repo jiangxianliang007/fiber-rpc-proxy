@@ -17,7 +17,7 @@ read("graph");
 ```
 
 Grant other read permissions only if their data is intended to be public. Do not use an admin, tenant, or write-capable token for this public proxy.
-3. Replace the example upstream address `192.168.1.100:8117` in `nginx.conf` and create a local `.env` file with restrictive permissions (do not commit it):
+3. Create a local `.env` file with restrictive permissions (do not commit it):
 
 ```sh
 umask 077
@@ -25,15 +25,22 @@ cp .env.example .env
 chmod 600 .env
 ```
 
-Edit `.env` to set the published host port and raw Biscuit token (without the Bearer prefix):
+Edit `.env` to set the published host port, private upstream address and raw Biscuit token (without the Bearer prefix):
 
 ```dotenv
 FIBER_RPC_PORT=8117
+FIBER_RPC_UPSTREAM=192.168.1.100:8117
 FIBER_RPC_TOKEN=your_biscuit_token
 FIBER_RPC_DISABLED_METHODS=open_channel,accept_channel,shutdown_channel,update_channel,commitment_signed,add_tlc,remove_tlc,submit_commitment_transaction,cancel_invoice,send_payment,connect_peer,disconnect_peer
 ```
 
-The container listens on port 80 internally; only the host port is configurable. Then run:
+Set `FIBER_RPC_UPSTREAM` to a trusted address reachable from the container, such as `fiber:8117` on a shared Docker network or `[fd00::1]:8117`. Omit the URL scheme and path. The proxy sends its Biscuit token to this address. `FIBER_RPC_PORT` publishes the proxy's internal port 80 on the host.
+
+The image runs `envsubst` on `nginx.conf.template` at startup. Only `FIBER_RPC_UPSTREAM` is substituted. Supply a trusted, single `host:port` value because it is inserted directly into the NGINX configuration. Lua reads the token and disabled methods from the environment.
+
+**Upgrading an existing installation?** Move your previous upstream address from `nginx.conf` into `.env` as `FIBER_RPC_UPSTREAM`. Leave the template unchanged. After setup, edit `.env` and run `docker compose up -d --force-recreate` to change the address.
+
+For initial setup or upgrade, run
 
 ```sh
 docker compose build --pull
