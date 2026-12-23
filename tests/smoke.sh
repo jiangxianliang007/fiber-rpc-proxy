@@ -3,6 +3,7 @@
 set -eu
 export FIBER_RPC_UPSTREAM=127.0.0.1:18117 FIBER_RPC_TOKEN=test
 export FIBER_RPC_PORT=8117
+export FIBER_RPC_LOG_PARAMS=false
 export FIBER_RPC_DISABLED_METHODS=$(sed -n 's/^FIBER_RPC_DISABLED_METHODS=//p' .env.example)
 docker compose --env-file .env.example run --rm -T --no-deps --entrypoint sh \
     -e remote_addr=unexpected fiber-rpc-proxy -eu <<'SH'
@@ -63,12 +64,34 @@ if grep -Eq 'private-marker|/health|Bearer ' /tmp/access.log; then
     echo "Unexpected sensitive data or health check in access log" >&2
     exit 1
 fi
+export FIBER_RPC_LOG_PARAMS=true
 export FIBER_RPC_DISABLED_METHODS=' node_info , node_info '
 nginx
 check 403 '{"method":"node_info"}'
 check 204 '{"method":"send_payment"}'
+check 204 '{"method":"parse_invoice","params":[{"invoice":"example-invoice"}]}'
+check 403 '[{"method":"graph_nodes","params":[{}]},{"method":"node_info","params":[]}]'
 nginx -s stop
 sleep 1
+luajit - <<'LUA'
+local json = require "cjson"
+local single, batch, hidden = false, false, false
+for line in io.lines("/tmp/access.log") do
+    assert(not line:find("Bearer ", 1, true))
+    local entry = json.decode(line)
+    if entry.req_body == "-" then
+        hidden = true
+    else
+        local body = json.decode(entry.req_body)
+        if entry.rpc_method == "parse_invoice" then
+            single = body.params[1].invoice == "example-invoice"
+        elseif entry.rpc_count == "2" then
+            batch = entry.status == 403 and body[1].method == "graph_nodes" and body[2].method == "node_info"
+        end
+    end
+end
+assert(single and batch and hidden)
+LUA
 for invalid in '' 'a,,b' 'bad name'; do
     if FIBER_RPC_DISABLED_METHODS="$invalid" nginx 2>/tmp/error; then
         echo "Unexpected startup with '$invalid'" >&2

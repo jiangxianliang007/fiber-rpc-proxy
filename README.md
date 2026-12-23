@@ -62,7 +62,15 @@ The denylist is not a complete authorization policy; the upstream token must enf
 
 Compose checks `http://127.0.0.1/health` inside the container every 30 seconds. This loopback-only endpoint checks NGINX liveness without contacting Fiber or writing an access log. Use `docker compose ps` to check health and `node_info` to verify the backend separately.
 
-Run `docker compose logs -f fiber-rpc-proxy` to see timestamped JSON logs. `method` is the HTTP verb. `rpc_method` lists up to the first 10 inspected methods, `rpc_count` shows the total number of calls, and `blocked_method` identifies the first denied method even beyond the first 10. A dash indicates an unavailable value. Names longer than 64 bytes or containing characters outside letters, digits, underscores, dots and hyphens appear as `?`. RPC parameters, query strings and authorization headers are omitted.
+Run `docker compose logs -f fiber-rpc-proxy` to see timestamped JSON logs. `method` is the HTTP verb. `rpc_method` lists up to the first 10 inspected methods, `rpc_count` shows the total number of calls, and `blocked_method` identifies the first denied method even beyond the first 10. A dash indicates an unavailable value. Names longer than 64 bytes or containing characters outside letters, digits, underscores, dots and hyphens appear as `?`. Query strings and authorization headers are omitted.
+
+To inspect all parameters, set `FIBER_RPC_LOG_PARAMS=true` in `.env` and run `docker compose up -d --force-recreate`. The `req_body` field contains the original JSON request as an escaped string, including IDs, parameters, every batch entry and blocked calls. It defaults to `"-"` when logging is disabled. Inspect it with
+
+```sh
+docker compose logs --no-log-prefix fiber-rpc-proxy | jq -R 'fromjson? | .req_body | fromjson?'
+```
+
+Full bodies can contain invoices, payment secrets and other private data. Large requests can produce large log entries. Restrict log access and retention, then set the flag back to `false` and recreate the container after debugging.
 
 ## Verify
 

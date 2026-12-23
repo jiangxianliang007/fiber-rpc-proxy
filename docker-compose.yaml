@@ -7,6 +7,7 @@ services:
       NGINX_ENVSUBST_OUTPUT_DIR: /etc/nginx
       NGINX_ENVSUBST_FILTER: "^FIBER_RPC_UPSTREAM$$"
       FIBER_RPC_UPSTREAM: ${FIBER_RPC_UPSTREAM:?Set the private Fiber RPC host and port in .env}
+      FIBER_RPC_LOG_PARAMS: "${FIBER_RPC_LOG_PARAMS:-false}"
       FIBER_RPC_TOKEN: ${FIBER_RPC_TOKEN:?Set a backend Biscuit token}
       FIBER_RPC_DISABLED_METHODS: ${FIBER_RPC_DISABLED_METHODS:?Set blocked RPC methods in .env}
     ports:
