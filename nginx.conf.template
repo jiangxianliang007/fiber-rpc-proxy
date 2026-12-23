@@ -17,7 +17,7 @@ http {
 
 
     # Keep request bodies, query parameters and credentials out of access logs.
-    log_format json_log escape=json '{"remote_addr":"$remote_addr","method":"$request_method","uri":"$uri","status":$status,"req_time":"$request_time","ups_status":"$upstream_status","ups_time":"$upstream_response_time"}';
+    log_format json_log escape=json '{"time":"$time_iso8601","remote_addr":"$remote_addr","method":"$request_method","uri":"$uri","rpc_method":"$rpc_method","rpc_count":"$rpc_count","blocked_method":"$blocked_method","status":$status,"req_time":"$request_time","ups_status":"$upstream_status","ups_time":"$upstream_response_time"}';
 
     access_log  /var/log/nginx/access.log  json_log;
 
@@ -56,7 +56,17 @@ http {
     server {
       listen       80;
       server_name  localhost;
+    location = /health {
+      access_log off;
+      default_type text/plain;
+      if ($remote_addr != 127.0.0.1) { return 404; }
+      return 200 "ok\n";
+    }
+
     location / {
+      set $rpc_method "-";
+      set $rpc_count 0;
+      set $blocked_method "-";
       more_set_headers "Access-Control-Allow-Credentials: true";
       more_set_headers "Access-Control-Allow-Origin: *";
       more_set_headers "Access-Control-Allow-Headers: Accept,Authorization,authorization,Cache-Control,Content-Type,appkey";
@@ -81,16 +91,29 @@ http {
           return ngx.exit(ngx.HTTP_BAD_REQUEST)
         end
         local disabled = require "fiber_disabled_methods"
-        for _, request in ipairs(requests) do
+        -- Bound log size independently of the batch size. Check every call.
+        local function log_name(name)
+          if #name > 64 or not name:match("^[%w_.%-]+$") then return "?" end
+          return name
+        end
+        ngx.var.rpc_count = #requests
+        local names = {}
+        for i, request in ipairs(requests) do
           if type(request) ~= "table" or type(request.method) ~= "string" or request.method == "" then
             return ngx.exit(ngx.HTTP_BAD_REQUEST)
           end
+          if i <= 10 then
+            names[i] = log_name(request.method)
+          end
           if disabled[request.method] then
+            ngx.var.rpc_method = table.concat(names, ",")
+            ngx.var.blocked_method = log_name(request.method)
             ngx.status = ngx.HTTP_FORBIDDEN
             ngx.say("This method Access forbidden")
             return ngx.exit(ngx.HTTP_FORBIDDEN)
           end
         end
+        ngx.var.rpc_method = table.concat(names, ",")
         -- Never forward a client-supplied credential to Fiber.
         ngx.req.set_header("Authorization", "Bearer " .. os.getenv("FIBER_RPC_TOKEN"))
       }
