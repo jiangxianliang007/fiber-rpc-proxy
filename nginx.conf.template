@@ -50,7 +50,7 @@ http {
     }
 
     upstream fiber_rpc {
-        include /etc/nginx/fiber-upstream.conf;
+        server ${FIBER_RPC_UPSTREAM};
     }
 
     server {

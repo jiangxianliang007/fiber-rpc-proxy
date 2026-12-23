@@ -36,7 +36,9 @@ FIBER_RPC_DISABLED_METHODS=open_channel,accept_channel,shutdown_channel,update_c
 
 Set `FIBER_RPC_UPSTREAM` to a trusted address reachable from the container, such as `fiber:8117` on a shared Docker network or `[fd00::1]:8117`. Omit the URL scheme and path. The proxy sends its Biscuit token to this address. `FIBER_RPC_PORT` publishes the proxy's internal port 80 on the host.
 
-**Upgrading an existing installation?** Move your previous upstream address from `nginx.conf` into `.env` as `FIBER_RPC_UPSTREAM` and use the repository's unmodified `nginx.conf`. Rebuild once to install the startup script. For subsequent address changes, edit `.env` and run `docker compose up -d --force-recreate`.
+The image runs `envsubst` on `nginx.conf.template` at startup. Only `FIBER_RPC_UPSTREAM` is substituted. Supply a trusted, single `host:port` value because it is inserted directly into the NGINX configuration. Lua reads the token and disabled methods from the environment.
+
+**Upgrading an existing installation?** Move your previous upstream address from `nginx.conf` into `.env` as `FIBER_RPC_UPSTREAM`. Leave the template unchanged. After setup, edit `.env` and run `docker compose up -d --force-recreate` to change the address.
 
 For initial setup or upgrade, run
 

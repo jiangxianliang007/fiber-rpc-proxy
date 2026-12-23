@@ -1,24 +1,19 @@
 #!/bin/sh
 # Run from the repository root after docker compose build.
 set -eu
-docker run --rm -i --entrypoint sh --env-file .env.example -e FIBER_RPC_TOKEN=test \
-    -v "$PWD/nginx.conf:/tmp/proxy.conf:ro" fiber-rpc-proxy:local -eu <<'SH'
+export FIBER_RPC_UPSTREAM=127.0.0.1:18117 FIBER_RPC_TOKEN=test
+export FIBER_RPC_PORT=8117
+export FIBER_RPC_DISABLED_METHODS=$(sed -n 's/^FIBER_RPC_DISABLED_METHODS=//p' .env.example)
+docker compose --env-file .env.example run --rm -T --no-deps --entrypoint sh \
+    -e remote_addr=unexpected fiber-rpc-proxy -eu <<'SH'
+/docker-entrypoint.sh nginx -t
+grep -Fq 'server 127.0.0.1:18117;' /etc/nginx/nginx.conf
+grep -Fq '$remote_addr' /etc/nginx/nginx.conf
+
 # Use a loopback backend that checks the injected credential.
-configure=/docker-entrypoint.d/40-configure-upstream.sh
-for invalid in '' 'http://fiber:8117' 'fiber:0' 'fiber:65536' 'fiber:8117;extra'; do
-    if FIBER_RPC_UPSTREAM="$invalid" "$configure" 2>/tmp/error; then
-        echo "Unexpected upstream accepted: $invalid" >&2
-        exit 1
-    fi
-    grep -q FIBER_RPC_UPSTREAM /tmp/error
-done
-for address in 'fiber:8117' '[::1]:8117' '127.0.0.1:18117'; do
-    FIBER_RPC_UPSTREAM="$address" "$configure"
-    grep -Fxq "server $address;" /etc/nginx/fiber-upstream.conf
-done
-sed '/^http {/a\
+sed -i '/^http {/a\
     server { listen 127.0.0.1:18117; location / { if ($http_authorization != "Bearer test") { return 401; } return 204; } }
-' /tmp/proxy.conf >/etc/nginx/nginx.conf
+' /etc/nginx/nginx.conf
 
 check() {
     status=$(curl -sS -o /dev/null -w '%{http_code}' -H 'Authorization: Bearer client' \
