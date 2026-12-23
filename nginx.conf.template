@@ -28,7 +28,7 @@ http {
     client_max_body_size 10m;
     client_body_buffer_size 10m;
 
-    #gzip  on;
+
     lua_package_cpath "/usr/local/lib/lua/5.1/?.so;;";
 
     init_by_lua_block {
@@ -117,6 +117,19 @@ http {
         -- Never forward a client-supplied credential to Fiber.
         ngx.req.set_header("Authorization", "Bearer " .. os.getenv("FIBER_RPC_TOKEN"))
       }
+      # Keep large RPC responses in bounded memory without spilling to disk.
+      proxy_buffering on;
+      proxy_buffer_size 16k;
+      proxy_buffers 16 64k;
+      proxy_busy_buffers_size 128k;
+      proxy_max_temp_file_size 0;
+
+      gzip on;
+      gzip_min_length 1024;
+      gzip_comp_level 4;
+      gzip_types application/json;
+      gzip_vary on;
+
       proxy_pass http://fiber_rpc;
     }
     error_page 500 /custom_500_error;
